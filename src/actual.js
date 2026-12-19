@@ -4,6 +4,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { installActualFetch } from "./actualFetch.js";
 
 /**
  * @typedef {{id: string, name: string, groupName: string, isIncome: boolean, hidden: boolean}} Category
@@ -34,7 +35,13 @@ const isoDate = (d) => d.toISOString().slice(0, 10);
  */
 export function createActual(config, { api, logger = noopLogger, now = () => new Date(), sleep = defaultSleep } = {}) {
   let apiPromise = api ? Promise.resolve(api) : null;
-  const getApi = () => (apiPromise ??= import("@actual-app/api"));
+  const getApi = () => {
+    if (!apiPromise) {
+      installActualFetch(config.actualServerUrl);
+      apiPromise = import("@actual-app/api");
+    }
+    return apiPromise;
+  };
 
   return {
     /** Connects to the server and downloads the budget. */
