@@ -37,6 +37,7 @@ export function createActual(config, { api, logger = noopLogger, now = () => new
   let apiPromise = api ? Promise.resolve(api) : null;
   const getApi = () => {
     if (!apiPromise) {
+      // @actual-app/api captures globalThis.fetch when the module evaluates.
       installActualFetch(config.actualServerUrl);
       apiPromise = import("@actual-app/api");
     }

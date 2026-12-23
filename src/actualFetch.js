@@ -20,7 +20,7 @@ function originOf(value) {
 }
 
 /**
- * @param {Set<string>} origins
+ * @param {Set<string>} origins server URLs or origins; normalized to origins in place
  * @param {{originalFetch?: typeof fetch, fetchImpl?: typeof fetch, dispatcher?: object}} [deps]
  * @returns {typeof fetch}
  */
@@ -28,6 +28,11 @@ export function createActualFetch(
   origins,
   { originalFetch = globalThis.fetch, fetchImpl = undiciFetch, dispatcher = noKeepAlive } = {},
 ) {
+  for (const value of [...origins]) {
+    const origin = originOf(value);
+    origins.delete(value);
+    if (origin) origins.add(origin);
+  }
   return (input, init) => {
     const origin = originOf(urlOf(input));
     if (origin && origins.has(origin)) return fetchImpl(input, { ...init, dispatcher });

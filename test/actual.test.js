@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createActual } from "../src/actual.js";
@@ -226,3 +227,34 @@ test("open gives up after the last backoff with the original message", async () 
   assert.equal(logger.lines.info.length, 6);
   assert.equal(logger.lines.error.length, 1);
 });
+
+test(
+  "open installs the fetch wrapper before @actual-app/api captures globalThis.fetch",
+  { skip: Number(process.versions.node.split(".")[0]) < 22 && "requires Node 22" },
+  async (t) => {
+    const seen = [];
+    const server = createServer((req, res) => {
+      seen.push({ method: req.method, url: req.url, connection: req.headers.connection });
+      res.statusCode = 500;
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ status: "error", reason: "internal" }));
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    t.after(
+      () =>
+        new Promise((resolve) => {
+          server.closeAllConnections();
+          server.close(resolve);
+        }),
+    );
+    const config = { ...cfg(), actualServerUrl: `http://127.0.0.1:${server.address().port}` };
+    const actual = createActual(config);
+    try {
+      await assert.rejects(actual.open(), /Authentication failed: internal/);
+      assert.deepEqual(seen, [{ method: "POST", url: "/account/login", connection: "close" }]);
+    } finally {
+      await actual.close().catch(() => {});
+      rmSync(config.dataDir, { recursive: true, force: true });
+    }
+  },
+);
